@@ -44,8 +44,10 @@ export default async function handler(req, res) {
         id SERIAL PRIMARY KEY, order_id INTEGER REFERENCES laundry_orders(id),
         uber_delivery_id TEXT, status TEXT, tracking_url TEXT,
         courier_name TEXT, courier_phone TEXT, estimated_delivery_time TIMESTAMPTZ,
+        pickup_fee NUMERIC(10,2) DEFAULT 0,
         raw_data JSONB, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
       )`;
+      await sql`ALTER TABLE uber_deliveries ADD COLUMN IF NOT EXISTS pickup_fee NUMERIC(10,2) DEFAULT 0`;
 
       if (req.method === "GET") {
         const r = await sql`SELECT * FROM uber_deliveries WHERE order_id = ${orderId} ORDER BY created_at DESC LIMIT 1`;
@@ -96,8 +98,9 @@ export default async function handler(req, res) {
       const d = await dr.json();
       if (!dr.ok) throw new Error("Uber: " + (d.message || JSON.stringify(d)));
 
-      await sql`INSERT INTO uber_deliveries (order_id, uber_delivery_id, status, tracking_url, estimated_delivery_time, raw_data)
-                VALUES (${orderId}, ${d.id}, ${d.status}, ${d.tracking_url || null}, ${d.dropoff?.estimated_delivery_time || null}, ${JSON.stringify(d)})`;
+      const uberFee = parseFloat(d.fee ?? d.total_fee ?? 0) || 0;
+      await sql`INSERT INTO uber_deliveries (order_id, uber_delivery_id, status, tracking_url, estimated_delivery_time, pickup_fee, raw_data)
+                VALUES (${orderId}, ${d.id}, ${d.status}, ${d.tracking_url || null}, ${d.dropoff?.estimated_delivery_time || null}, ${uberFee}, ${JSON.stringify(d)})`;
       if (direction === "return") {
         await sql`UPDATE laundry_orders SET status = 'out_for_delivery', updated_at = NOW() WHERE id = ${orderId}`;
       }

@@ -5,16 +5,36 @@ import { sql } from "@vercel/postgres";
 import { notifyCustomerPaymentRequest } from "../../../src/lib/notifications.js";
 import { dispatchUber } from "../../../src/lib/uber.js";
 
-const TIERS = [
+// Hotel tiered flat rates (delivery included, no service fee)
+const HOTEL_TIERS = [
   { maxLbs: 15,  name: "Essential Load", price: 68  },
   { maxLbs: 30,  name: "Standard Load",  price: 88  },
   { maxLbs: 50,  name: "Premium Load",   price: 128 },
   { maxLbs: 75,  name: "Executive Load", price: 188 },
   { maxLbs: 999, name: "Bulk Service",   price: 245 },
 ];
-// Hotel tier prices INCLUDE delivery — no extra delivery fee
-const DELIVERY_FEE = 0;
-function getTier(lbs) { return TIERS.find(t => lbs <= t.maxLbs) || TIERS[TIERS.length - 1]; }
+function getHotelTier(lbs) { return HOTEL_TIERS.find(t => lbs <= t.maxLbs) || HOTEL_TIERS[HOTEL_TIERS.length - 1]; }
+
+// Residential per-lb rates (after $49 base for first 15 lbs)
+const RES_RATES = {
+  "Clothing":             2.75,
+  "Mixed Bag":            2.85,
+  "Bedding":              3.00,
+  "Mats & Washable Rugs": 3.25,
+};
+const RES_BASE_PRICE = 49.00;
+const RES_BASE_LBS   = 15;
+function getResPrice(lbs, tierName) {
+  const rate = RES_RATES[tierName] || 2.75;
+  return lbs <= RES_BASE_LBS ? RES_BASE_PRICE : RES_BASE_PRICE + (lbs - RES_BASE_LBS) * rate;
+}
+
+// Business per-lb rates (25 lb minimum, no flat base)
+const BIZ_STD_RATE = 2.90;
+const BIZ_HVY_RATE = 3.25;
+
+// Service fee for residential & business (not hotel)
+const SERVICE_FEE = 3.50;
 
 export default async function handler(req, res) {
   const { orderId } = req.query;
@@ -32,9 +52,7 @@ export default async function handler(req, res) {
   try {
     // === WEIGH → send payment link ===
     if (status === "awaiting_payment" && weight) {
-      const lbs   = parseFloat(weight);
-      const tier  = getTier(lbs);
-      const total = tier.price.toFixed(2);
+      const lbs = parseFloat(weight);
 
       const prev = await sql`
         SELECT lo.order_number, lo.payment_method, lo.account_type, lo.company_name,
@@ -49,64 +67,112 @@ export default async function handler(req, res) {
       const o = prev.rows[0];
       if (!o) return res.status(404).json({ error: "Order not found" });
 
-      // For business per-lb tiers, recalculate using custom rates if available
-      // tier name: "Standard Items" uses standard rate, "Heavy Duty" uses heavy rate
-      let effectiveTier = tier;
-      if (o.account_type === "business") {
-        const stdRate = parseFloat(o.custom_rate_standard) || 2.90;
-        const hvyRate = parseFloat(o.custom_rate_heavy)    || 3.25;
-        // Business pricing is strictly per-lb (no flat base)
-        const rate = (o.tier || "").toLowerCase().includes("heavy") ? hvyRate : stdRate;
-        const amount = (lbs * rate).toFixed(2);
-        effectiveTier = { name: o.tier || "Standard Items", price: parseFloat(amount) };
+      const isHotel    = !o.account_type || o.account_type === "hotel" || o.account_type === "concierge";
+      const isBusiness = o.account_type === "business";
+      const isRes      = o.account_type === "residential" || o.account_type === "guest";
+
+      // Enforce 25 lb minimum for business orders
+      if (isBusiness && lbs < 25) {
+        return res.status(400).json({ error: "Business orders have a 25 lb minimum. This order is " + lbs + " lbs." });
       }
 
-      // Invoice-method businesses: skip Stripe, just record amount owed
+      // ── Calculate laundry cost ──────────────────────────────────────────────
+      let laundryAmount, tierName;
+
+      if (isHotel) {
+        const tier = getHotelTier(lbs);
+        laundryAmount = tier.price;
+        tierName = tier.name;
+      } else if (isBusiness) {
+        const stdRate = parseFloat(o.custom_rate_standard) || BIZ_STD_RATE;
+        const hvyRate = parseFloat(o.custom_rate_heavy)    || BIZ_HVY_RATE;
+        const rate    = (o.tier || "").toLowerCase().includes("heavy") ? hvyRate : stdRate;
+        laundryAmount = lbs * rate;
+        tierName      = o.tier || "Standard Items";
+      } else {
+        // Residential: $49 base for first 15 lbs, per-lb after
+        laundryAmount = getResPrice(lbs, o.tier);
+        tierName      = o.tier || "Clothing";
+      }
+
+      // ── Delivery fee (residential & business only) ──────────────────────────
+      let deliveryFee = 0;
+      let pickupFee   = 0;
+      if (!isHotel) {
+        const uberRow = await sql`
+          SELECT pickup_fee FROM uber_deliveries
+          WHERE order_id = ${orderId} AND pickup_fee > 0
+          ORDER BY created_at DESC LIMIT 1
+        `;
+        pickupFee   = parseFloat(uberRow.rows[0]?.pickup_fee || 0);
+        deliveryFee = pickupFee > 0 ? pickupFee * 2 : 0;
+      }
+
+      // ── Total ───────────────────────────────────────────────────────────────
+      const serviceFee = isHotel ? 0 : SERVICE_FEE;
+      const grandTotal = (laundryAmount + deliveryFee + serviceFee).toFixed(2);
+
+      // ── Invoice-method businesses: skip Stripe ──────────────────────────────
       if (o.payment_method === "invoice") {
-        const finalTier  = typeof effectiveTier === "object" ? effectiveTier : getTier(lbs);
-        const totalAmt   = finalTier.price.toFixed(2);
         await sql`
           UPDATE laundry_orders
           SET status = 'in_wash',
               total_weight_lbs = ${lbs},
-              tier = ${finalTier.name},
-              total_amount = ${parseFloat(totalAmt)},
-              delivery_fee = ${DELIVERY_FEE},
+              tier = ${tierName},
+              total_amount = ${parseFloat(grandTotal)},
+              delivery_fee = ${deliveryFee},
               payment_verified = false,
               updated_at = NOW()
           WHERE id = ${orderId}
         `;
-        // No customer SMS — this is a business invoice account
-        return res.json({ success: true, tier: finalTier.name, total: totalAmt, paymentMethod: "invoice", message: "Invoice account — amount recorded, no payment link sent" });
+        return res.json({ success: true, tier: tierName, total: grandTotal, paymentMethod: "invoice", message: "Invoice account — amount recorded, no payment link sent" });
       }
 
-      // Stripe-pay flow (residential or stripe-method business)
-      const resolvedTier = typeof effectiveTier === "object" ? effectiveTier : getTier(lbs);
-      const total = resolvedTier.price.toFixed(2);
-
+      // ── Stripe checkout ─────────────────────────────────────────────────────
       let checkoutUrl = null;
       if (process.env.STRIPE_SECRET_KEY) {
         try {
+          const params = new URLSearchParams({
+            "payment_method_types[0]": "card",
+            "mode": "payment",
+            "client_reference_id": String(orderId),
+            "success_url": (process.env.CONCIERGE_APP_URL || "https://concierge-connect-app.vercel.app") + "/track/" + orderId + "?payment=success",
+            "cancel_url":  (process.env.CONCIERGE_APP_URL || "https://concierge-connect-app.vercel.app") + "/track/" + orderId,
+            // Line item 1: laundry
+            "line_items[0][price_data][currency]": "cad",
+            "line_items[0][price_data][unit_amount]": String(Math.round(laundryAmount * 100)),
+            "line_items[0][price_data][product_data][name]": tierName + " — Washwell Laundry",
+            "line_items[0][quantity]": "1",
+          });
+
+          // Line item 2: round trip delivery (residential & business only)
+          if (deliveryFee > 0) {
+            params.append("line_items[1][price_data][currency]", "cad");
+            params.append("line_items[1][price_data][unit_amount]", String(Math.round(deliveryFee * 100)));
+            params.append("line_items[1][price_data][product_data][name]", "Round Trip Delivery");
+            params.append("line_items[1][quantity]", "1");
+          }
+
+          // Line item 3: service fee (residential & business only)
+          if (serviceFee > 0) {
+            const feeIdx = deliveryFee > 0 ? 2 : 1;
+            params.append("line_items[" + feeIdx + "][price_data][currency]", "cad");
+            params.append("line_items[" + feeIdx + "][price_data][unit_amount]", String(Math.round(serviceFee * 100)));
+            params.append("line_items[" + feeIdx + "][price_data][product_data][name]", "Service Fee");
+            params.append("line_items[" + feeIdx + "][quantity]", "1");
+          }
+
           const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
             method: "POST",
             headers: {
               "Authorization": "Basic " + Buffer.from(process.env.STRIPE_SECRET_KEY + ":").toString("base64"),
               "Content-Type": "application/x-www-form-urlencoded",
             },
-            body: new URLSearchParams({
-              "payment_method_types[0]": "card",
-              "mode": "payment",
-              "client_reference_id": String(orderId),
-              "line_items[0][price_data][currency]": "cad",
-              "line_items[0][price_data][unit_amount]": String(Math.round(parseFloat(total) * 100)),
-              "line_items[0][price_data][product_data][name]": resolvedTier.name + " — Washwell",
-              "line_items[0][quantity]": "1",
-              "success_url": (process.env.VITE_APP_URL || "https://washwell.vercel.app") + "/track/" + orderId + "?payment=success",
-              "cancel_url":  (process.env.VITE_APP_URL || "https://washwell.vercel.app") + "/track/" + orderId,
-            }).toString(),
+            body: params.toString(),
           });
           const s = await r.json();
           if (r.ok) checkoutUrl = s.url;
+          else console.error("Stripe error:", s);
         } catch (e) { console.error("Stripe:", e.message); }
       }
 
@@ -114,27 +180,26 @@ export default async function handler(req, res) {
         UPDATE laundry_orders
         SET status = 'awaiting_payment',
             total_weight_lbs = ${lbs},
-            tier = ${resolvedTier.name},
-            total_amount = ${parseFloat(total)},
-            delivery_fee = ${DELIVERY_FEE},
+            tier = ${tierName},
+            total_amount = ${parseFloat(grandTotal)},
+            delivery_fee = ${deliveryFee},
             balance_stripe_url = ${checkoutUrl},
             updated_at = NOW()
         WHERE id = ${orderId}
       `;
 
-      // Await SMS — 8s abort timeout in sendSMS keeps this under Vercel's 10s limit
       if (o.phone && checkoutUrl) {
         await notifyCustomerPaymentRequest(o.phone, o.fn, {
           orderNumber: o.order_number,
           weightLbs: lbs,
-          tier: resolvedTier.name,
-          total,
-          deliveryFee: DELIVERY_FEE,
+          tier: tierName,
+          total: grandTotal,
+          deliveryFee,
           checkoutUrl,
         }).catch(e => console.error("payment SMS failed:", e.message));
       }
 
-      return res.json({ success: true, tier: resolvedTier.name, total, checkoutUrl });
+      return res.json({ success: true, tier: tierName, laundry: laundryAmount.toFixed(2), delivery: deliveryFee.toFixed(2), serviceFee: serviceFee.toFixed(2), total: grandTotal, checkoutUrl });
     }
 
     // === MARK READY → dispatch Uber return if payment already in ===
