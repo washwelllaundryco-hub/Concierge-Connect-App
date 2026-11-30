@@ -198,10 +198,10 @@ export default function GuestLandingPage() {
           </div>
           <div>
             <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">
-              {accountType === "business" ? "Address / Suite Number" : "Room Number"}
+              {accountType === "business" ? "Address / Suite Number" : "Pickup Address"}
             </label>
             <input type="text" value={roomNumber} onChange={e => setRoomNumber(e.target.value)}
-              placeholder={accountType === "business" ? "123 King St W, Suite 400, M5H 1A1" : "412"}
+              placeholder={accountType === "business" ? "123 King St W, Suite 400, M5H 1A1" : "123 Main St, Apt 4B, M4E 1A1"}
               className="w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-washwell-green" />
           </div>
           <div>
