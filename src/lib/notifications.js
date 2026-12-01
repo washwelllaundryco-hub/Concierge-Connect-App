@@ -15,6 +15,14 @@ function toE164(raw) {
   return "+" + n;                                       // best-effort
 }
 
+async function shortenUrl(url) {
+  try {
+    const r = await fetch("https://tinyurl.com/api-create.php?url=" + encodeURIComponent(url), { signal: AbortSignal.timeout(4000) });
+    if (r.ok) { const t = await r.text(); if (t.startsWith("https://")) return t.trim(); }
+  } catch {}
+  return url; // fallback to original if TinyURL fails
+}
+
 export async function sendSMS(to, body) {
   if (!TWILIO_ACCOUNT_SID) { console.error("SMS FAILED: TWILIO_ACCOUNT_SID is not set"); return null; }
   if (!TWILIO_AUTH_TOKEN)  { console.error("SMS FAILED: TWILIO_AUTH_TOKEN is not set"); return null; }
@@ -47,7 +55,8 @@ export async function notifyNewOrder({ orderNumber, guestName, roomNumber, hotel
 
 export async function notifyCustomerPaymentRequest(phone, firstName, { orderNumber, weightLbs, tier, total, deliveryFee, checkoutUrl }) {
   if (!phone) return;
-  const msg = ["Hi " + (firstName || "there") + ", your Washwell laundry has been weighed!", "Order: " + orderNumber, "Weight: " + weightLbs + " lbs — " + tier, "Total: $" + total + " CAD (delivery included)", "Complete payment here: " + checkoutUrl, "— Washwell Laundry Co."].join("\n");
+  const shortUrl = await shortenUrl(checkoutUrl);
+  const msg = ["Hi " + (firstName || "there") + ", your Washwell laundry is ready!", "Order: " + orderNumber, "Weight: " + weightLbs + " lbs — " + tier, "Total: $" + total + " CAD", "Pay here: " + shortUrl, "— Washwell Laundry Co."].join("\n");
   await sendSMS(phone, msg);
 }
 
