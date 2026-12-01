@@ -71,8 +71,10 @@ export default async function handler(req, res) {
       hotelAddress = h.rows[0]?.address || null;
     }
 
-    let resolvedGuestId = guestId || null;
-    if (!resolvedGuestId && clerkUserId && resolvedHotelId) {
+    // guest_id is a DB UUID (hotel_guests.id) — only valid for hotel/concierge orders
+    // Residential & business orders store guest info in guest_* columns; guest_id must be null
+    let resolvedGuestId = null;
+    if (resolvedHotelId && clerkUserId) {
       const g = await sql`SELECT hg.id FROM hotel_guests hg INNER JOIN users u ON hg.user_id = u.id WHERE u.clerk_user_id = ${clerkUserId} AND hg.hotel_id = ${resolvedHotelId} LIMIT 1`;
       resolvedGuestId = g.rows[0]?.id || null;
     }
