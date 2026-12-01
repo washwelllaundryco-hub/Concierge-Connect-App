@@ -41,7 +41,7 @@ export default async function handler(req, res) {
   if (action === "dispatch") {
     try {
       await sql`CREATE TABLE IF NOT EXISTS uber_deliveries (
-        id SERIAL PRIMARY KEY, order_id INTEGER REFERENCES laundry_orders(id),
+        id SERIAL PRIMARY KEY, order_id UUID REFERENCES laundry_orders(id),
         uber_delivery_id TEXT, status TEXT, tracking_url TEXT,
         courier_name TEXT, courier_phone TEXT, estimated_delivery_time TIMESTAMPTZ,
         pickup_fee NUMERIC(10,2) DEFAULT 0,
