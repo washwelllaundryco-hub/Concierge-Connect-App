@@ -99,6 +99,13 @@ export default async function handler(req, res) {
       let deliveryFee = 0;
       let pickupFee   = 0;
       if (!isHotel) {
+        await sql`CREATE TABLE IF NOT EXISTS uber_deliveries (
+          id SERIAL PRIMARY KEY, order_id INTEGER REFERENCES laundry_orders(id),
+          uber_delivery_id TEXT, status TEXT, tracking_url TEXT,
+          courier_name TEXT, courier_phone TEXT, estimated_delivery_time TIMESTAMPTZ,
+          pickup_fee NUMERIC(10,2) DEFAULT 0,
+          raw_data JSONB, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
+        )`;
         const uberRow = await sql`
           SELECT pickup_fee FROM uber_deliveries
           WHERE order_id = ${orderId} AND pickup_fee > 0
