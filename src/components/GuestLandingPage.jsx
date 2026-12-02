@@ -32,6 +32,8 @@ export default function GuestLandingPage() {
   const [roomNumber, setRoomNumber] = useState(user?.publicMetadata?.roomNumber || "");
   const [companyName, setCompanyName] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [schedulePickup, setSchedulePickup] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState("");
   const [error, setError]         = useState("");
 
   if (!isLoaded) return (
@@ -65,6 +67,7 @@ export default function GuestLandingPage() {
           roomNumber: roomNumber.trim(),
           hotelId, hotelName,
           tier: selectedTier.name,
+          scheduledPickupAt: schedulePickup && scheduledAt ? new Date(scheduledAt).toISOString() : null,
           specialInstructions: instructions.trim(),
           placedBy: "guest",
           guestId: user?.id,
@@ -209,6 +212,18 @@ export default function GuestLandingPage() {
             <input type="text" value={instructions} onChange={e => setInstructions(e.target.value)}
               placeholder="Cold wash, no scent, hang dry…"
               className="w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-washwell-green" />
+          </div>
+          <div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={schedulePickup} onChange={e => setSchedulePickup(e.target.checked)}
+                className="w-4 h-4 accent-washwell-green" />
+              <span className="text-xs font-semibold text-washwell-gray-dark">Schedule pickup for later</span>
+            </label>
+            {schedulePickup && (
+              <input type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)}
+                min={new Date(Date.now() + 30 * 60000).toISOString().slice(0, 16)}
+                className="mt-2 w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-washwell-green" />
+            )}
           </div>
         </div>
 

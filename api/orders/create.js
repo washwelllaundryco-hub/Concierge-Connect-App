@@ -129,31 +129,33 @@ export default async function handler(req, res) {
       scheduledPickupAt: scheduledPickupAt || null,
     }).catch(e => console.error("SMS tech failed:", e.message));
 
-    // Uber leg 1: hotel→Washwell. Fire and await — if it fails, order is still created.
-    if (hotelAddress && process.env.UBER_CLIENT_ID) {
+    // Uber leg 1: pickup → Washwell.
+    // Hotel orders: use hotel JSONB address. Residential/business: use roomNumber (free-text pickup address).
+    const pickupAddress = hotelAddress || (roomNumber ? roomNumber : null);
+    const pickupName    = hotelName || (finalAccountType === "business" ? (companyName || "Business") : (firstName + " " + (lastName || "")).trim());
+
+    if (pickupAddress && process.env.UBER_CLIENT_ID) {
       const uberOrder = {
         id: orderId,
         order_number: orderNumber,
         guest_name: (firstName + " " + (lastName || "")).trim(),
         phone,
-        room: roomNumber || null,
-        hotel_name: hotelName || null,
-        hotel_address: hotelAddress,
+        room: null,
+        hotel_name: pickupName,
+        hotel_address: pickupAddress,
       };
       try {
         const uberRes = await dispatchUber(uberOrder, {
           direction: "pickup",
           scheduledAt: scheduledPickupAt || null,
         });
-        // Save Uber pickup delivery ID
         await sql`UPDATE laundry_orders SET uber_pickup_id = ${uberRes.id} WHERE id = ${orderId}`;
         console.log("Uber pickup dispatched:", uberRes.id, "for order", orderNumber);
       } catch (e) {
-        // Non-fatal — log and continue. Tech can dispatch manually.
         console.error("Uber pickup dispatch failed:", e.message);
       }
-    } else if (!hotelAddress) {
-      console.warn("No hotel address on file — skipping Uber pickup dispatch for order", orderNumber);
+    } else {
+      console.warn("No pickup address — skipping Uber dispatch for order", orderNumber);
     }
 
     res.json({ success: true, orderId, orderNumber, status: "pending_pickup" });
