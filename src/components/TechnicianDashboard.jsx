@@ -56,6 +56,8 @@ function getTier(lbs) {
   return TIERS.find(t => lbs <= t.maxLbs) || TIERS[TIERS.length - 1];
 }
 
+const BLANK_MANUAL = { firstName:"", lastName:"", phone:"", accountType:"residential", companyName:"", pickupAddress:"", specialInstructions:"", scheduledPickupAt:"", asap:true, dropoffOnly:false };
+
 export default function TechnicianDashboard() {
   const { getToken } = useAuth();
   const [orders, setOrders]       = useState([]);
@@ -68,6 +70,9 @@ export default function TechnicianDashboard() {
   const pollRef = useRef(null);
   const fileInputRef = useRef(null);
   const [photoOrderId, setPhotoOrderId] = useState(null);
+  const [showManual, setShowManual] = useState(false);
+  const [manualForm, setManualForm] = useState(BLANK_MANUAL);
+  const [manualSubmitting, setManualSubmitting] = useState(false);
 
   async function fetchOrders() {
     try {
@@ -84,6 +89,39 @@ export default function TechnicianDashboard() {
     pollRef.current = setInterval(fetchOrders, 15000);
     return () => clearInterval(pollRef.current);
   }, []);
+
+  async function submitManualOrder() {
+    if (!manualForm.firstName.trim()) return alert("First name is required.");
+    if (!manualForm.phone.trim())     return alert("Phone number is required — payment link is sent here after weighing.");
+    if (manualForm.accountType === "business" && !manualForm.companyName.trim()) return alert("Company name is required for business orders.");
+    setManualSubmitting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch("/api/orders/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({
+          firstName: manualForm.firstName.trim(),
+          lastName:  manualForm.lastName.trim(),
+          phone:     manualForm.phone.trim(),
+          roomNumber: manualForm.dropoffOnly ? null : manualForm.pickupAddress.trim() || null,
+          accountType: manualForm.accountType,
+          companyName: manualForm.accountType === "business" ? manualForm.companyName.trim() : null,
+          specialInstructions: manualForm.specialInstructions.trim() || null,
+          scheduledPickupAt: !manualForm.asap && !manualForm.dropoffOnly && manualForm.scheduledPickupAt ? new Date(manualForm.scheduledPickupAt).toISOString() : null,
+          tier: "Standard Load",
+          placedBy: "tech",
+          dropoffOnly: manualForm.dropoffOnly,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) { alert(d.error || "Failed to place order."); return; }
+      setShowManual(false);
+      setManualForm(BLANK_MANUAL);
+      fetchOrders();
+      alert("✅ Order " + d.orderNumber + " placed! Tech notified by SMS.");
+    } catch(e) { alert("Error: " + e.message); } finally { setManualSubmitting(false); }
+  }
 
   async function patchStatus(orderId, body) {
     setUpdating(u => ({ ...u, [orderId]: true }));
@@ -170,12 +208,18 @@ export default function TechnicianDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-washwell-black px-6 py-3 flex items-center gap-3">
-        <img src="/logo.png" alt="Washwell" className="h-10 w-10 rounded-xl bg-white p-1" />
-        <div>
-          <p className="text-white font-bold text-sm leading-tight font-display">Washwell Technician</p>
-          <p className="text-washwell-gray text-xs leading-tight">Active orders · auto-refreshes every 15s</p>
+      <header className="bg-washwell-black px-6 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <img src="/logo.png" alt="Washwell" className="h-10 w-10 rounded-xl bg-white p-1" />
+          <div>
+            <p className="text-white font-bold text-sm leading-tight font-display">Washwell Technician</p>
+            <p className="text-washwell-gray text-xs leading-tight">Active orders · auto-refreshes every 15s</p>
+          </div>
         </div>
+        <button onClick={() => setShowManual(true)}
+          className="bg-washwell-green text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-washwell-green-dark font-display">
+          + New Order
+        </button>
       </header>
 
       <main className="p-4 max-w-3xl mx-auto space-y-4">
@@ -295,6 +339,117 @@ export default function TechnicianDashboard() {
         className="hidden"
         onChange={handlePhotoUpload}
       />
+
+      {/* Manual order modal */}
+      {showManual && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={e=>{if(e.target===e.currentTarget){setShowManual(false);setManualForm(BLANK_MANUAL);}}}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 overflow-y-auto max-h-[90vh]">
+            <h3 className="text-lg font-bold text-gray-900 mb-1">New Manual Order</h3>
+            <p className="text-xs text-gray-400 mb-4">Phone-in or walk-in customer · payment link sent via SMS after weighing</p>
+
+            {/* Account type toggle */}
+            <div className="flex gap-2 mb-4 bg-gray-100 rounded-xl p-1">
+              {["residential","business"].map(t => (
+                <button key={t} type="button"
+                  onClick={() => setManualForm(p => ({ ...p, accountType: t }))}
+                  className={"flex-1 py-2 rounded-lg text-sm font-semibold transition-all " + (manualForm.accountType === t ? "bg-washwell-green text-white" : "text-gray-600 hover:text-gray-900")}>
+                  {t === "residential" ? "🏠 Residential" : "🏢 Business"}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">First Name <span className="text-red-500">*</span></label>
+                  <input type="text" value={manualForm.firstName} onChange={e=>setManualForm(p=>({...p,firstName:e.target.value}))} placeholder="Jane"
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Last Name</label>
+                  <input type="text" value={manualForm.lastName} onChange={e=>setManualForm(p=>({...p,lastName:e.target.value}))} placeholder="Smith"
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                </div>
+              </div>
+
+              {manualForm.accountType === "business" && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Company Name <span className="text-red-500">*</span></label>
+                  <input type="text" value={manualForm.companyName} onChange={e=>setManualForm(p=>({...p,companyName:e.target.value}))} placeholder="Acme Corp"
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Phone Number <span className="text-red-500">*</span></label>
+                <input type="tel" value={manualForm.phone} onChange={e=>setManualForm(p=>({...p,phone:e.target.value}))} placeholder="+1 416 555 0100"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                <p className="text-xs text-gray-400 mt-0.5">Payment link sent here after weighing</p>
+              </div>
+
+              {/* Drop-off only toggle */}
+              <label className="flex items-center gap-3 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 cursor-pointer">
+                <input type="checkbox" checked={manualForm.dropoffOnly} onChange={e=>setManualForm(p=>({...p,dropoffOnly:e.target.checked,asap:true,scheduledPickupAt:""}))}
+                  className="w-4 h-4 accent-washwell-green" />
+                <div>
+                  <p className="text-sm font-semibold text-gray-800">Drop-off only</p>
+                  <p className="text-xs text-gray-400">Customer is bringing laundry to us — no Uber pickup needed</p>
+                </div>
+              </label>
+
+              {!manualForm.dropoffOnly && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Pickup Address</label>
+                    <input type="text" value={manualForm.pickupAddress} onChange={e=>setManualForm(p=>({...p,pickupAddress:e.target.value}))}
+                      placeholder={manualForm.accountType === "business" ? "123 King St W, Suite 400" : "123 Main St, Apt 4B"}
+                      className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                    <p className="text-xs text-gray-400 mt-0.5">Used to dispatch Uber pickup driver</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Pickup Time</label>
+                    <div className="flex gap-2 mb-2">
+                      <button type="button" onClick={() => setManualForm(p=>({...p,asap:true,scheduledPickupAt:""}))}
+                        className={"flex-1 py-2 rounded-lg text-sm font-medium border transition-all " + (manualForm.asap ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-600 border-gray-200")}>
+                        ASAP
+                      </button>
+                      <button type="button" onClick={() => { const d=new Date(); d.setHours(d.getHours()+2,0,0,0); setManualForm(p=>({...p,asap:false,scheduledPickupAt:d.toISOString().slice(0,16)})); }}
+                        className={"flex-1 py-2 rounded-lg text-sm font-medium border transition-all " + (!manualForm.asap ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-600 border-gray-200")}>
+                        Schedule
+                      </button>
+                    </div>
+                    {!manualForm.asap && (
+                      <input type="datetime-local" value={manualForm.scheduledPickupAt}
+                        onChange={e=>setManualForm(p=>({...p,scheduledPickupAt:e.target.value}))}
+                        min={new Date(Date.now()+30*60000).toISOString().slice(0,16)}
+                        className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+                    )}
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Special Instructions</label>
+                <input type="text" value={manualForm.specialInstructions} onChange={e=>setManualForm(p=>({...p,specialInstructions:e.target.value}))}
+                  placeholder="Cold wash, no scent, hang dry…"
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button onClick={()=>{setShowManual(false);setManualForm(BLANK_MANUAL);}}
+                className="flex-1 border border-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50">
+                Cancel
+              </button>
+              <button onClick={submitManualOrder} disabled={manualSubmitting || !manualForm.firstName || !manualForm.phone}
+                className="flex-1 bg-washwell-green text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-washwell-green-dark disabled:opacity-50">
+                {manualSubmitting ? "Placing…" : "Place Order →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Weight modal */}
       {weighModal && (

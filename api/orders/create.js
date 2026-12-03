@@ -12,6 +12,8 @@ export default async function handler(req, res) {
     guestId, placedBy: placedByOverride,
     // Business fields
     accountType, companyName,
+    // Drop-off only: customer brings laundry in, skip Uber pickup leg
+    dropoffOnly,
   } = req.body;
 
   if (!firstName) return res.status(400).json({ error: "firstName is required" });
@@ -134,7 +136,7 @@ export default async function handler(req, res) {
     const pickupAddress = hotelAddress || (roomNumber ? roomNumber : null);
     const pickupName    = hotelName || (finalAccountType === "business" ? (companyName || "Business") : (firstName + " " + (lastName || "")).trim());
 
-    if (pickupAddress && process.env.UBER_CLIENT_ID) {
+    if (pickupAddress && process.env.UBER_CLIENT_ID && !dropoffOnly) {
       const uberOrder = {
         id: orderId,
         order_number: orderNumber,
