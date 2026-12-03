@@ -2,9 +2,11 @@
 const UBER_API_BASE = "https://api.uber.com/v1/customers";
 const CUSTOMER_ID   = process.env.UBER_DIRECT_CUSTOMER_ID || process.env.UBER_CUSTOMER_ID || "068d4564-9f41-46c9-839a-ecf385f6fa17";
 
+// Washwell address — string for Uber's `address` field, object for `detailed_address`
 const WASHWELL = {
   name: "Washwell Laundry Co.",
-  address: { street_address: ["222 The Esplanade, Unit 7"], city: "Toronto", state: "ON", zip_code: "M5A 4M8", country: "CA" },
+  address: "222 The Esplanade, Unit 7, Toronto, ON M5A 4M8",
+  detailed_address: { street_address: ["222 The Esplanade", "Unit 7"], city: "Toronto", state: "ON", zip_code: "M5A 4M8", country: "CA" },
   phone_number: "+14165550100",
 };
 
@@ -25,40 +27,52 @@ export async function getUberToken() {
   return _tok;
 }
 
+// Build a contact object with address as string + detailed_address as object
+// order.hotel_address can be a JSONB object (hotel from DB) or a plain string (residential)
+function buildContact(name, hotel_address, phone, notes) {
+  let addressStr;
+  let detailedAddr;
+
+  if (hotel_address && typeof hotel_address === "object") {
+    // JSONB from hotels table
+    const a = hotel_address;
+    const street = Array.isArray(a.street_address) ? a.street_address.join(", ") : (a.street_address || "");
+    addressStr = [street, a.city, a.state, a.zip_code].filter(Boolean).join(", ");
+    detailedAddr = a;
+  } else if (typeof hotel_address === "string") {
+    // Plain string from residential/business — parse out postal code
+    const postalMatch = hotel_address.match(/\b([A-Za-z]\d[A-Za-z][\s]?\d[A-Za-z]\d)\b/);
+    const postalCode = postalMatch ? postalMatch[1].toUpperCase().replace(/(.{3})(.{3})/, "$1 $2") : "";
+    const withoutPostal = hotel_address.replace(postalMatch ? postalMatch[0] : "", "").replace(/,?\s*$/, "").trim();
+    const parts = withoutPostal.split(",").map(s => s.trim()).filter(Boolean);
+    const street = parts[0] || withoutPostal;
+    addressStr = hotel_address; // use full string as-is
+    detailedAddr = { street_address: [street], city: "Toronto", state: "ON", zip_code: postalCode, country: "CA" };
+  } else {
+    throw new Error("No address configured for this order.");
+  }
+
+  return { name, address: addressStr, detailed_address: detailedAddr, phone_number: phone || "+14165550100", notes };
+}
+
 // order: { id, order_number, guest_name, phone, room, hotel_name, hotel_address (JSONB or string) }
-// direction: "pickup" = hotel→Washwell, "return" = Washwell→hotel
-// scheduledAt: ISO string for scheduled pickups (Uber holds the driver until then)
+// direction: "pickup" = customer→Washwell, "return" = Washwell→customer
+// scheduledAt: ISO string for scheduled pickups
 export async function dispatchUber(order, { direction = "return", scheduledAt = null } = {}) {
   if (!process.env.UBER_DIRECT_CLIENT_ID && !process.env.UBER_CLIENT_ID) throw new Error("Uber not configured");
   const token = await getUberToken();
 
-  // Parse hotel address — stored as JSONB object or plain string
-  let hotelAddr;
-  if (order.hotel_address && typeof order.hotel_address === "object") {
-    hotelAddr = order.hotel_address;
-  } else if (typeof order.hotel_address === "string") {
-    // Plain string — try to extract Canadian postal code (e.g. M4E 1A1)
-    const postalMatch = order.hotel_address.match(/\b([A-Za-z]\d[A-Za-z][\s]?\d[A-Za-z]\d)\b/);
-    const postalCode = postalMatch ? postalMatch[1].toUpperCase().replace(/(.{3})(.{3})/, "$1 $2") : "";
-    // Strip postal code + trailing comma/space from the street portion
-    const streetOnly = order.hotel_address.replace(postalMatch ? postalMatch[0] : "", "").replace(/,?\s*$/, "").trim();
-    // Extract city if present after last comma before postal (e.g. "123 Main St, Toronto, ON M4E 1A1")
-    const parts = streetOnly.split(",").map(s => s.trim()).filter(Boolean);
-    const street = parts[0] || streetOnly;
-    hotelAddr = { street_address: [street], city: "Toronto", state: "ON", zip_code: postalCode, country: "CA" };
-  } else {
-    throw new Error("Hotel address not configured for this order. Add address to hotel record.");
-  }
+  const customerContact = buildContact(
+    order.hotel_name || order.guest_name || "Customer",
+    order.hotel_address,
+    order.phone,
+    order.room ? "Room " + order.room : "Order " + order.order_number,
+  );
 
-  const hotelContact = {
-    name: order.hotel_name || "Hotel",
-    address: hotelAddr,
-    phone_number: order.phone || "+14165550100",
-    notes: order.room ? "Room " + order.room : ("Order " + order.order_number),
-  };
-
-  const pickup  = direction === "pickup"  ? hotelContact : WASHWELL;
-  const dropoff = direction === "pickup"  ? { ...WASHWELL, notes: "Order " + order.order_number } : { ...hotelContact };
+  const pickup  = direction === "pickup" ? customerContact : { ...WASHWELL };
+  const dropoff = direction === "pickup"
+    ? { ...WASHWELL, notes: "Order " + order.order_number }
+    : { ...customerContact };
 
   const body = {
     pickup,
@@ -70,9 +84,10 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
   };
 
   if (scheduledAt) {
-    // Tell Uber driver not to arrive before this time
     body.pickup_ready_dt = new Date(scheduledAt).toISOString();
   }
+
+  console.log("Uber dispatch body:", JSON.stringify({ pickup: body.pickup, dropoff: body.dropoff }, null, 2));
 
   const r = await fetch(UBER_API_BASE + "/" + CUSTOMER_ID + "/deliveries", {
     method: "POST",
