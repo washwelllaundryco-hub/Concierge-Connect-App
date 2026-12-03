@@ -65,8 +65,7 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
     dropoff: { ...dropoff, requires_dropoff_photo: true },
     manifest: {
       description: "Laundry – " + order.order_number,
-      total_value: 0,
-      items: [{ name: "Laundry order", quantity: 1, size: "medium", price: 0 }],
+      items: [{ name: "Laundry order", quantity: 1, size: "medium" }],
     },
     external_delivery_id: "ww-" + order.id + "-" + direction + "-" + Date.now(),
     external_store_id: String(order.id),
