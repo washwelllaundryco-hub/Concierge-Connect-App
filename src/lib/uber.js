@@ -69,14 +69,20 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
     order.room ? "Room " + order.room : "Order " + order.order_number,
   );
 
-  const pickup  = direction === "pickup" ? customerContact : { ...WASHWELL };
-  const dropoff = direction === "pickup"
-    ? { ...WASHWELL, notes: "Order " + order.order_number }
-    : { ...customerContact };
+  const pu  = direction === "pickup" ? customerContact : WASHWELL;
+  const dro = direction === "pickup" ? { ...WASHWELL, notes: "Order " + order.order_number } : customerContact;
 
   const body = {
-    pickup,
-    dropoff: { ...dropoff, requires_dropoff_photo: true },
+    // Flat field format required by Uber Direct API
+    pickup_name:         pu.name,
+    pickup_address:      pu.address,
+    pickup_phone_number: pu.phone_number,
+    pickup_notes:        pu.notes || "",
+    dropoff_name:         dro.name,
+    dropoff_address:      dro.address,
+    dropoff_phone_number: dro.phone_number,
+    dropoff_notes:        dro.notes || "",
+    requires_dropoff_photo: true,
     manifest: "Laundry – " + order.order_number,
     manifest_items: [{ name: "Laundry order", quantity: 1, size: "medium" }],
     external_delivery_id: "ww-" + order.id + "-" + direction + "-" + Date.now(),
@@ -87,7 +93,7 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
     body.pickup_ready_dt = new Date(scheduledAt).toISOString();
   }
 
-  console.log("Uber dispatch body:", JSON.stringify({ pickup: body.pickup, dropoff: body.dropoff }, null, 2));
+  console.log("Uber dispatch body pickup:", pu.name, pu.address, "→ dropoff:", dro.name, dro.address);
 
   const r = await fetch(UBER_API_BASE + "/" + CUSTOMER_ID + "/deliveries", {
     method: "POST",
