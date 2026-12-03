@@ -50,8 +50,37 @@ export default async function handler(req, res) {
       await sql`ALTER TABLE uber_deliveries ADD COLUMN IF NOT EXISTS pickup_fee NUMERIC(10,2) DEFAULT 0`;
 
       if (req.method === "GET") {
+        // 1. Try cached webhook data first
         const r = await sql`SELECT * FROM uber_deliveries WHERE order_id = ${orderId} ORDER BY created_at DESC LIMIT 1`;
-        return res.json({ delivery: r.rows[0] || null });
+        if (r.rows[0]) return res.json({ delivery: r.rows[0] });
+
+        // 2. No webhook yet — check if Uber was dispatched and query API directly
+        const oRow = await sql`SELECT uber_pickup_id, uber_return_id FROM laundry_orders WHERE id = ${orderId}`;
+        const deliveryId = oRow.rows[0]?.uber_return_id || oRow.rows[0]?.uber_pickup_id;
+        if (deliveryId && process.env.UBER_CLIENT_ID) {
+          try {
+            const tok = await uberToken();
+            const uRes = await fetch("https://api.uber.com/v1/customers/" + UBER_CID + "/deliveries/" + deliveryId, {
+              headers: { Authorization: "Bearer " + tok },
+            });
+            if (uRes.ok) {
+              const ud = await uRes.json();
+              return res.json({
+                delivery: {
+                  uber_delivery_id: ud.id,
+                  status: ud.status,
+                  tracking_url: ud.tracking_url || null,
+                  courier_name: ud.courier?.name || null,
+                  courier_phone: ud.courier?.phone_number || null,
+                  estimated_delivery_time: ud.dropoff_eta || null,
+                  pickup_fee: ud.fee ? (ud.fee / 100) : 0,
+                },
+              });
+            }
+          } catch(e) { console.error("Uber direct fetch:", e.message); }
+        }
+
+        return res.json({ delivery: null });
       }
       if (req.method !== "POST") return res.status(405).end();
 
