@@ -94,6 +94,7 @@ export default function TechnicianDashboard() {
     if (!manualForm.firstName.trim()) return alert("First name is required.");
     if (!manualForm.phone.trim())     return alert("Phone number is required — payment link is sent here after weighing.");
     if (manualForm.accountType === "business" && !manualForm.companyName.trim()) return alert("Company name is required for business orders.");
+    if (!manualForm.dropoffOnly && !manualForm.pickupAddress.trim()) return alert("Pickup address is required so we can send a driver. Check 'Drop-off only' if the customer is bringing it in.");
     setManualSubmitting(true);
     try {
       const token = await getToken();

@@ -52,6 +52,7 @@ export default function GuestLandingPage() {
   async function handleRequestPickup() {
     if (!selectedTier) return setError("Please select a service type.");
     if (!phone.trim())  return setError("Phone number is required for your payment link.");
+    if (!hotelId && !roomNumber.trim()) return setError("Pickup address is required so we can send a driver.");
     if (accountType === "business" && !companyName.trim()) return setError("Company name is required for business orders.");
     setStep("submitting");
     setError("");
@@ -201,7 +202,7 @@ export default function GuestLandingPage() {
           </div>
           <div>
             <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">
-              {accountType === "business" ? "Address / Suite Number" : "Pickup Address"}
+              {accountType === "business" ? "Address / Suite Number" : "Pickup Address"} <span className="text-red-500">*</span>
             </label>
             <input type="text" value={roomNumber} onChange={e => setRoomNumber(e.target.value)}
               placeholder={accountType === "business" ? "123 King St W, Suite 400, M5H 1A1" : "123 Main St, Apt 4B, M4E 1A1"}
