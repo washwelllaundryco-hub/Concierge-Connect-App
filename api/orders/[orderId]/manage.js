@@ -57,7 +57,7 @@ export default async function handler(req, res) {
         // 2. No webhook yet — check if Uber was dispatched and query API directly
         const oRow = await sql`SELECT uber_pickup_id, uber_return_id FROM laundry_orders WHERE id = ${orderId}`;
         const deliveryId = oRow.rows[0]?.uber_return_id || oRow.rows[0]?.uber_pickup_id;
-        if (deliveryId && process.env.UBER_CLIENT_ID) {
+        if (deliveryId && (process.env.UBER_DIRECT_CLIENT_ID || process.env.UBER_CLIENT_ID)) {
           try {
             const tok = await uberToken();
             const uRes = await fetch("https://api.uber.com/v1/customers/" + UBER_CID + "/deliveries/" + deliveryId, {
@@ -101,7 +101,7 @@ export default async function handler(req, res) {
       const o = oRes.rows[0];
       if (!o) return res.status(404).json({ error: "Order not found" });
 
-      if (!process.env.UBER_CLIENT_ID) {
+      if (!process.env.UBER_DIRECT_CLIENT_ID && !process.env.UBER_CLIENT_ID) {
         await sql`UPDATE laundry_orders SET status = 'out_for_delivery', updated_at = NOW() WHERE id = ${orderId}`;
         return res.json({ success: true, note: "Uber not configured — status set to out_for_delivery" });
       }

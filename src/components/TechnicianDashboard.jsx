@@ -56,7 +56,7 @@ function getTier(lbs) {
   return TIERS.find(t => lbs <= t.maxLbs) || TIERS[TIERS.length - 1];
 }
 
-const BLANK_MANUAL = { firstName:"", lastName:"", phone:"", accountType:"residential", companyName:"", pickupAddress:"", specialInstructions:"", scheduledPickupAt:"", asap:true, dropoffOnly:false };
+const BLANK_MANUAL = { firstName:"", lastName:"", phone:"", accountType:"residential", companyName:"", pickupAddress:"", postalCode:"", specialInstructions:"", scheduledPickupAt:"", asap:true, dropoffOnly:false };
 
 export default function TechnicianDashboard() {
   const { getToken } = useAuth();
@@ -95,6 +95,7 @@ export default function TechnicianDashboard() {
     if (!manualForm.phone.trim())     return alert("Phone number is required — payment link is sent here after weighing.");
     if (manualForm.accountType === "business" && !manualForm.companyName.trim()) return alert("Company name is required for business orders.");
     if (!manualForm.dropoffOnly && !manualForm.pickupAddress.trim()) return alert("Pickup address is required so we can send a driver. Check 'Drop-off only' if the customer is bringing it in.");
+    if (!manualForm.dropoffOnly && !manualForm.postalCode.trim()) return alert("Postal code is required for the Uber driver.");
     setManualSubmitting(true);
     try {
       const token = await getToken();
@@ -105,7 +106,7 @@ export default function TechnicianDashboard() {
           firstName: manualForm.firstName.trim(),
           lastName:  manualForm.lastName.trim(),
           phone:     manualForm.phone.trim(),
-          roomNumber: manualForm.dropoffOnly ? null : manualForm.pickupAddress.trim() || null,
+          roomNumber: manualForm.dropoffOnly ? null : (manualForm.pickupAddress.trim() + (manualForm.postalCode.trim() ? ", Toronto " + manualForm.postalCode.trim().toUpperCase() : "")) || null,
           accountType: manualForm.accountType,
           companyName: manualForm.accountType === "business" ? manualForm.companyName.trim() : null,
           specialInstructions: manualForm.specialInstructions.trim() || null,
@@ -425,11 +426,22 @@ export default function TechnicianDashboard() {
               {!manualForm.dropoffOnly && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Pickup Address</label>
+                    <label className="block text-xs font-semibold text-gray-600 mb-1">Street Address</label>
                     <input type="text" value={manualForm.pickupAddress} onChange={e=>setManualForm(p=>({...p,pickupAddress:e.target.value}))}
                       placeholder={manualForm.accountType === "business" ? "123 King St W, Suite 400" : "123 Main St, Apt 4B"}
                       className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
-                    <p className="text-xs text-gray-400 mt-0.5">Used to dispatch Uber pickup driver</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">City</label>
+                      <input type="text" value="Toronto" disabled className="w-full border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-400" />
+                    </div>
+                    <div className="w-32">
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Postal Code *</label>
+                      <input type="text" value={manualForm.postalCode} onChange={e=>setManualForm(p=>({...p,postalCode:e.target.value}))}
+                        placeholder="M5A 1A1" maxLength={7}
+                        className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 uppercase" />
+                    </div>
                   </div>
 
                   <div>

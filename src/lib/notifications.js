@@ -48,7 +48,7 @@ export async function sendSMS(to, body) {
 export async function notifyNewOrder({ orderNumber, guestName, roomNumber, hotelName, scheduledPickupAt }) {
   if (!TECH_PHONE) return;
   const when = scheduledPickupAt ? "Scheduled: " + new Date(scheduledPickupAt).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "short", timeStyle: "short" }) : "ASAP pickup";
-  const msg = ["New Washwell order: " + orderNumber, "Guest: " + guestName, roomNumber ? "Room: " + roomNumber : null, "Hotel: " + (hotelName || "Residential"), when, "— Washwell"].filter(Boolean).join("\n");
+  const msg = ["New Washwell order: " + orderNumber, "Guest: " + guestName, roomNumber ? "Pickup: " + roomNumber : null, hotelName ? "Portal: " + hotelName : null, when, "— Washwell"].filter(Boolean).join("\n");
   await sendSMS(TECH_PHONE, msg).catch(e => console.error("notifyNewOrder:", e.message));
   if (MANAGER_PHONE) await sendSMS(MANAGER_PHONE, msg).catch(() => {});
 }

@@ -37,8 +37,15 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
   if (order.hotel_address && typeof order.hotel_address === "object") {
     hotelAddr = order.hotel_address;
   } else if (typeof order.hotel_address === "string") {
-    // Plain string fallback — wrap in Uber format
-    hotelAddr = { street_address: [order.hotel_address], city: "Toronto", state: "ON", zip_code: "", country: "CA" };
+    // Plain string — try to extract Canadian postal code (e.g. M4E 1A1)
+    const postalMatch = order.hotel_address.match(/\b([A-Za-z]\d[A-Za-z][\s]?\d[A-Za-z]\d)\b/);
+    const postalCode = postalMatch ? postalMatch[1].toUpperCase().replace(/(.{3})(.{3})/, "$1 $2") : "";
+    // Strip postal code + trailing comma/space from the street portion
+    const streetOnly = order.hotel_address.replace(postalMatch ? postalMatch[0] : "", "").replace(/,?\s*$/, "").trim();
+    // Extract city if present after last comma before postal (e.g. "123 Main St, Toronto, ON M4E 1A1")
+    const parts = streetOnly.split(",").map(s => s.trim()).filter(Boolean);
+    const street = parts[0] || streetOnly;
+    hotelAddr = { street_address: [street], city: "Toronto", state: "ON", zip_code: postalCode, country: "CA" };
   } else {
     throw new Error("Hotel address not configured for this order. Add address to hotel record.");
   }

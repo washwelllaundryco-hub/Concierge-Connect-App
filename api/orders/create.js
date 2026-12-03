@@ -127,7 +127,8 @@ export default async function handler(req, res) {
       orderNumber,
       guestName: (firstName + " " + (lastName || "")).trim(),
       roomNumber: roomNumber || null,
-      hotelName: hotelName || (finalAccountType === "business" ? companyName || "Business" : "Residential"),
+      // Only pass hotelName for hotel orders — residential/business get null so SMS doesn't say "Hotel: Residential"
+      hotelName: (finalAccountType === "hotel" && hotelName) ? hotelName : (finalAccountType === "business" ? companyName || null : null),
       scheduledPickupAt: scheduledPickupAt || null,
     }).catch(e => console.error("SMS tech failed:", e.message));
 
@@ -160,7 +161,9 @@ export default async function handler(req, res) {
         console.error("Uber pickup dispatch failed:", e.message);
       }
     } else {
-      console.warn("No pickup address — skipping Uber dispatch for order", orderNumber);
+      if (!pickupAddress) console.warn("Uber skip: no pickup address for order", orderNumber);
+      if (!uberConfigured) console.warn("Uber skip: UBER_DIRECT_CLIENT_ID not set for order", orderNumber);
+      if (dropoffOnly) console.warn("Uber skip: dropoffOnly=true for order", orderNumber);
     }
 
     res.json({ success: true, orderId, orderNumber, status: "pending_pickup" });

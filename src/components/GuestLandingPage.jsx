@@ -30,6 +30,7 @@ export default function GuestLandingPage() {
   const [selectedTier, setSelectedTier] = useState(null);
   const [phone, setPhone]         = useState(user?.publicMetadata?.phone || user?.phoneNumbers?.[0]?.phoneNumber || "");
   const [roomNumber, setRoomNumber] = useState(user?.publicMetadata?.roomNumber || "");
+  const [postalCode, setPostalCode] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [schedulePickup, setSchedulePickup] = useState(false);
@@ -54,7 +55,10 @@ export default function GuestLandingPage() {
     if (!phone.trim())  return setError("Phone number is required for your payment link.");
     // Always require pickup address for residential/business (hotel guests have address stored in DB)
     if ((accountType === "residential" || accountType === "business") && !roomNumber.trim()) {
-      return setError("Pickup address is required so we can send a driver.");
+      return setError("Street address is required so we can send a driver.");
+    }
+    if ((accountType === "residential" || accountType === "business") && !postalCode.trim()) {
+      return setError("Postal code is required for the driver.");
     }
     if (accountType === "business" && !companyName.trim()) return setError("Company name is required for business orders.");
     setStep("submitting");
@@ -68,7 +72,7 @@ export default function GuestLandingPage() {
           firstName, lastName,
           phone: phone.trim(),
           email: user?.primaryEmailAddress?.emailAddress || "",
-          roomNumber: roomNumber.trim(),
+          roomNumber: roomNumber.trim() + (postalCode.trim() ? ", Toronto " + postalCode.trim().toUpperCase() : ""),
           // Only send hotelId/hotelName for actual hotel guests — not residential/business
           hotelId:   accountType === "residential" || accountType === "business" ? null : hotelId,
           hotelName: accountType === "residential" || accountType === "business" ? null : hotelName,
@@ -207,11 +211,25 @@ export default function GuestLandingPage() {
           </div>
           <div>
             <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">
-              {accountType === "business" ? "Address / Suite Number" : "Pickup Address"} <span className="text-red-500">*</span>
+              {accountType === "business" ? "Street Address / Suite" : "Street Address"} <span className="text-red-500">*</span>
             </label>
             <input type="text" value={roomNumber} onChange={e => setRoomNumber(e.target.value)}
-              placeholder={accountType === "business" ? "123 King St W, Suite 400, M5H 1A1" : "123 Main St, Apt 4B, M4E 1A1"}
+              placeholder={accountType === "business" ? "123 King St W, Suite 400" : "123 Main St, Apt 4B"}
               className="w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-washwell-green" />
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">City</label>
+              <input type="text" value="Toronto" disabled
+                className="w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm bg-gray-50 text-washwell-gray" />
+            </div>
+            <div className="w-32">
+              <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">Postal Code <span className="text-red-500">*</span></label>
+              <input type="text" value={postalCode} onChange={e => setPostalCode(e.target.value)}
+                placeholder="M5A 1A1"
+                maxLength={7}
+                className="w-full border-2 border-washwell-gray-light rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-washwell-green uppercase" />
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-washwell-gray-dark mb-1">Special Instructions</label>
