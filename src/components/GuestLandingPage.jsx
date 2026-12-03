@@ -52,7 +52,10 @@ export default function GuestLandingPage() {
   async function handleRequestPickup() {
     if (!selectedTier) return setError("Please select a service type.");
     if (!phone.trim())  return setError("Phone number is required for your payment link.");
-    if (!hotelId && !roomNumber.trim()) return setError("Pickup address is required so we can send a driver.");
+    // Always require pickup address for residential/business (hotel guests have address stored in DB)
+    if ((accountType === "residential" || accountType === "business") && !roomNumber.trim()) {
+      return setError("Pickup address is required so we can send a driver.");
+    }
     if (accountType === "business" && !companyName.trim()) return setError("Company name is required for business orders.");
     setStep("submitting");
     setError("");
@@ -66,7 +69,9 @@ export default function GuestLandingPage() {
           phone: phone.trim(),
           email: user?.primaryEmailAddress?.emailAddress || "",
           roomNumber: roomNumber.trim(),
-          hotelId, hotelName,
+          // Only send hotelId/hotelName for actual hotel guests — not residential/business
+          hotelId:   accountType === "residential" || accountType === "business" ? null : hotelId,
+          hotelName: accountType === "residential" || accountType === "business" ? null : hotelName,
           tier: selectedTier.name,
           scheduledPickupAt: schedulePickup && scheduledAt ? new Date(scheduledAt).toISOString() : null,
           specialInstructions: instructions.trim(),

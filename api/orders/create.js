@@ -133,8 +133,10 @@ export default async function handler(req, res) {
 
     // Uber leg 1: pickup → Washwell.
     // Hotel orders: use hotel JSONB address. Residential/business: use roomNumber (free-text pickup address).
-    const pickupAddress = hotelAddress || (roomNumber ? roomNumber : null);
+    const pickupAddress = hotelAddress || (roomNumber && roomNumber.trim() ? roomNumber.trim() : null);
     const pickupName    = hotelName || (finalAccountType === "business" ? (companyName || "Business") : (firstName + " " + (lastName || "")).trim());
+
+    console.log("Uber dispatch check:", { finalAccountType, hotelAddress: !!hotelAddress, roomNumber, pickupAddress, dropoffOnly });
 
     if (pickupAddress && process.env.UBER_CLIENT_ID && !dropoffOnly) {
       const uberOrder = {
