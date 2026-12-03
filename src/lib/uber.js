@@ -90,3 +90,14 @@ export async function getDelivery(deliveryId) {
   if (!r.ok) throw new Error("Uber getDelivery: " + r.status);
   return r.json();
 }
+
+export async function cancelDelivery(deliveryId) {
+  const token = await getUberToken();
+  const r = await fetch(UBER_API_BASE + "/" + CUSTOMER_ID + "/deliveries/" + deliveryId + "/cancel", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token },
+  });
+  // 200 = cancelled, 409 = already cancelled/delivered — both are fine
+  if (!r.ok && r.status !== 409) throw new Error("Uber cancel failed: " + r.status);
+  return true;
+}

@@ -3,7 +3,7 @@
 // - ready → check if payment_verified → dispatch Uber leg 2 immediately
 import { sql } from "@vercel/postgres";
 import { notifyCustomerPaymentRequest } from "../../../src/lib/notifications.js";
-import { dispatchUber } from "../../../src/lib/uber.js";
+import { dispatchUber, cancelDelivery } from "../../../src/lib/uber.js";
 
 // Hotel tiered flat rates (delivery included, no service fee)
 const HOTEL_TIERS = [
@@ -41,6 +41,13 @@ export default async function handler(req, res) {
   if (!orderId) return res.status(400).json({ error: "orderId required" });
 
   if (req.method === "DELETE") {
+    // Cancel order + any active Uber deliveries
+    const row = await sql`SELECT uber_pickup_id, uber_return_id FROM laundry_orders WHERE id=${orderId}`;
+    const o = row.rows[0];
+    if (o) {
+      if (o.uber_pickup_id) cancelDelivery(o.uber_pickup_id).catch(e => console.error("Uber pickup cancel:", e.message));
+      if (o.uber_return_id) cancelDelivery(o.uber_return_id).catch(e => console.error("Uber return cancel:", e.message));
+    }
     await sql`UPDATE laundry_orders SET status='cancelled', updated_at=NOW() WHERE id=${orderId}`;
     return res.json({ success: true });
   }

@@ -139,6 +139,22 @@ export default function TechnicianDashboard() {
     }
   }
 
+  async function cancelOrder(orderId) {
+    if (!window.confirm("Cancel this order? Any active Uber driver will also be cancelled.")) return;
+    setUpdating(u => ({ ...u, [orderId]: true }));
+    try {
+      const token = await getToken();
+      const res = await fetch("/api/orders/" + orderId + "/status", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!res.ok) { const d = await res.json(); alert(d.error || "Cancel failed."); return; }
+      await fetchOrders();
+    } catch(e) { alert("Error: " + e.message); } finally {
+      setUpdating(u => ({ ...u, [orderId]: false }));
+    }
+  }
+
   async function dispatchReturn(orderId, order) {
     setUpdating(u => ({ ...u, [orderId]: true }));
     try {
@@ -313,6 +329,14 @@ export default function TechnicianDashboard() {
                   <div className="w-full mt-2">
                     <DeliveryTracker orderId={o.id} />
                   </div>
+                )}
+
+                {/* Cancel order */}
+                {!["delivered", "cancelled"].includes(o.status) && (
+                  <button onClick={() => cancelOrder(o.id)} disabled={busy}
+                    className="bg-red-50 text-red-600 border border-red-200 px-3 py-2 rounded-lg text-xs font-medium hover:bg-red-100 disabled:opacity-50">
+                    ✕ Cancel Order
+                  </button>
                 )}
 
                 {/* Photo upload — available for any active order past pickup */}

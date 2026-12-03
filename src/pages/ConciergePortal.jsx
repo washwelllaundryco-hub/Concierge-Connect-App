@@ -45,6 +45,18 @@ export default function ConciergePortal() {
     } catch(e) { console.error(e); } finally { setLoading(false); }
   }
 
+  async function cancelOrder(orderId) {
+    if (!window.confirm("Cancel this order? Any active Uber driver will also be cancelled.")) return;
+    try {
+      const token = await getToken();
+      await fetch("/api/orders/" + orderId + "/status", {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token },
+      });
+      fetchOrders();
+    } catch(e) { alert("Error: " + e.message); }
+  }
+
   async function fetchSustain() {
     try { const r = await fetch("/api/sustainability/sync"); if (r.ok) setSustain(await r.json()); } catch {}
   }
@@ -149,6 +161,14 @@ export default function ConciergePortal() {
                   {["pending_pickup", "out_for_delivery"].includes(o.status) && (
                     <div className="mt-3">
                       <DeliveryTracker orderId={o.id} />
+                    </div>
+                  )}
+                  {!["delivered", "cancelled"].includes(o.status) && (
+                    <div className="mt-3 text-right">
+                      <button onClick={() => cancelOrder(o.id)}
+                        className="text-xs text-red-500 hover:text-red-700 font-medium">
+                        ✕ Cancel Order
+                      </button>
                     </div>
                   )}
                 </div>

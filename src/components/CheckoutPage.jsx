@@ -1,6 +1,6 @@
 // Shown after guest places order — no payment here, payment link sent via SMS
 import { useEffect, useState } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import DeliveryTracker from "./DeliveryTracker";
 
 const STATUS_LABEL = {
@@ -16,10 +16,21 @@ const STATUS_LABEL = {
 
 export default function CheckoutPage() {
   const [params] = useSearchParams();
+  const navigate    = useNavigate();
   const orderId     = params.get("orderId");
   const orderNumber = params.get("orderNumber");
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(!!orderId);
+  const [cancelling, setCancelling] = useState(false);
+
+  async function handleCancel() {
+    if (!window.confirm("Cancel this order?")) return;
+    setCancelling(true);
+    try {
+      await fetch("/api/orders/" + orderId + "/status", { method: "DELETE" });
+      navigate("/");
+    } catch(e) { alert("Error: " + e.message); setCancelling(false); }
+  }
 
   useEffect(() => {
     if (!orderId) return;
@@ -83,6 +94,15 @@ export default function CheckoutPage() {
         <p className="text-xs text-washwell-gray">This page refreshes automatically. No action needed until you receive the payment SMS.</p>
 
         <Link to="/" className="mt-6 inline-block text-sm text-washwell-green hover:text-washwell-green-dark font-semibold">← Back to home</Link>
+
+        {orderId && !["delivered", "cancelled", "in_wash", "drying", "folding"].includes(order?.status) && (
+          <div className="mt-4">
+            <button onClick={handleCancel} disabled={cancelling}
+              className="text-xs text-red-400 hover:text-red-600 disabled:opacity-50">
+              {cancelling ? "Cancelling…" : "Cancel this order"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
