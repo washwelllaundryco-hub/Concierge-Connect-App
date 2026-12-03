@@ -1,0 +1,14 @@
+{
+  "name": "Washwell Laundry Co.",
+  "short_name": "Washwell",
+  "description": "Concierge laundry service for hotels and businesses in Toronto.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffff7",
+  "theme_color": "#00c419",
+  "icons": [
+    { "src": "/logo.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/logo.png", "sizes": "any",     "type": "image/png", "purpose": "maskable" }
+  ]
+}

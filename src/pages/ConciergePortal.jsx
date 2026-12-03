@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useUser, useAuth, useClerk } from "@clerk/clerk-react";
+import DeliveryTracker from "../components/DeliveryTracker";
 
 const STATUS_BADGE = {
   pending_pickup:   { label: "Awaiting Pickup",  color: "bg-gray-100 text-gray-700" },
@@ -124,28 +125,32 @@ export default function ConciergePortal() {
             {orders.map(o => {
               const b = STATUS_BADGE[o.status] || { label: o.status, color: "bg-gray-100 text-gray-600" };
               return (
-                <div key={o.id} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center justify-between">
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-gray-900">{o.guestName}</span>
-                      {o.roomNumber && <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">Room {o.roomNumber}</span>}
-                      <span className="text-xs text-gray-400">#{o.orderNumber}</span>
+                <div key={o.id} className="bg-white rounded-xl border border-gray-200 p-4">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-gray-900">{o.guestName}</span>
+                        {o.roomNumber && <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">Room {o.roomNumber}</span>}
+                        <span className="text-xs text-gray-400">#{o.orderNumber}</span>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap mt-0.5">
+                        {o.tier && <span>{o.tier}</span>}
+                        {o.phone && <span>📱 {o.phone}</span>}
+                        {o.totalWeightLbs && <span>{o.totalWeightLbs} lbs</span>}
+                        {o.totalAmount && <span>${parseFloat(o.totalAmount).toFixed(2)} CAD</span>}
+                        <span>{new Date(o.createdAt).toLocaleDateString()}</span>
+                      </div>
+                      {o.status === "awaiting_payment" && (
+                        <p className="text-xs text-yellow-700 mt-1">📱 Payment link sent to customer's phone</p>
+                      )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap mt-0.5">
-                      {o.tier && <span>{o.tier}</span>}
-                      {o.phone && <span>📱 {o.phone}</span>}
-                      {o.totalWeightLbs && <span>{o.totalWeightLbs} lbs</span>}
-                      {o.totalAmount && <span>${parseFloat(o.totalAmount).toFixed(2)} CAD</span>}
-                      <span>{new Date(o.createdAt).toLocaleDateString()}</span>
-                    </div>
-                    {o.status === "awaiting_payment" && (
-                      <p className="text-xs text-yellow-700 mt-1">📱 Payment link sent to customer's phone</p>
-                    )}
-                    {o.status === "out_for_delivery" && (
-                      <p className="text-xs text-teal-700 mt-1">🚗 Uber driver dispatched for delivery</p>
-                    )}
+                    <span className={"text-xs font-semibold px-3 py-1 rounded-full shrink-0 ml-3 " + b.color}>{b.label}</span>
                   </div>
-                  <span className={"text-xs font-semibold px-3 py-1 rounded-full " + b.color}>{b.label}</span>
+                  {["pending_pickup", "out_for_delivery"].includes(o.status) && (
+                    <div className="mt-3">
+                      <DeliveryTracker orderId={o.id} />
+                    </div>
+                  )}
                 </div>
               );
             })}

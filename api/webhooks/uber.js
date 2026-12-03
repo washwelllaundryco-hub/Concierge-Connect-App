@@ -1,7 +1,18 @@
 import { sql } from "@vercel/postgres";
 import { notifyDriverAssigned, notifyOrderCompleted } from "../../src/lib/notifications.js";
+import crypto from "crypto";
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
+
+  // Verify Uber webhook signature
+  const secret = process.env.UBER_WEBHOOK_SECRET;
+  if (secret) {
+    const sig = req.headers["x-uber-signature"];
+    const raw = JSON.stringify(req.body);
+    const expected = crypto.createHmac("sha256", secret).update(raw).digest("hex");
+    if (sig !== expected) return res.status(401).json({ error: "Invalid signature" });
+  }
+
   try {
     const ev=req.body, did=ev.delivery_id||ev.id;
     if (!did) return res.json({ received:true });

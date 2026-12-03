@@ -1,6 +1,7 @@
 // Shown after guest places order — no payment here, payment link sent via SMS
 import { useEffect, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
+import DeliveryTracker from "./DeliveryTracker";
 
 const STATUS_LABEL = {
   pending_pickup:   "Order received — technician will pick up your laundry soon.",
@@ -18,7 +19,6 @@ export default function CheckoutPage() {
   const orderId     = params.get("orderId");
   const orderNumber = params.get("orderNumber");
   const [order, setOrder] = useState(null);
-  const [trackingUrl, setTrackingUrl] = useState(null);
   const [loading, setLoading] = useState(!!orderId);
 
   useEffect(() => {
@@ -31,14 +31,6 @@ export default function CheckoutPage() {
           const d = await res.json();
           const o = (d.orders||[]).find(x=>x.id===orderId);
           if (o) setOrder(o);
-        }
-      } catch {}
-      // Also fetch Uber tracking URL
-      try {
-        const tr = await fetch(`/api/orders/${orderId}/manage?action=dispatch`);
-        if (tr.ok && !cancelled) {
-          const td = await tr.json();
-          if (td.delivery?.tracking_url) setTrackingUrl(td.delivery.tracking_url);
         }
       } catch {}
       setLoading(false);
@@ -82,11 +74,10 @@ export default function CheckoutPage() {
           <div className="flex items-start gap-2"><span className="text-washwell-green font-bold mt-0.5">✓</span><span>Clean laundry delivered back to you once ready</span></div>
         </div>
 
-        {trackingUrl && (
-          <a href={trackingUrl} target="_blank" rel="noopener noreferrer"
-            className="block w-full bg-washwell-green text-white font-bold py-3.5 rounded-2xl mb-4 hover:bg-washwell-green-dark transition-colors shadow-sm text-sm">
-            🚗 Track Your Driver
-          </a>
+        {orderId && (
+          <div className="mb-4">
+            <DeliveryTracker orderId={orderId} />
+          </div>
         )}
 
         <p className="text-xs text-washwell-gray">This page refreshes automatically. No action needed until you receive the payment SMS.</p>

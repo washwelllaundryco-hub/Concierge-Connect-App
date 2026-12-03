@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@clerk/clerk-react";
+import DeliveryTracker from "./DeliveryTracker";
 
 const STATUS_FLOW = [
   "pending_pickup",
@@ -261,6 +262,13 @@ export default function TechnicianDashboard() {
                   <span className="text-xs text-teal-700 bg-teal-100 px-3 py-2 rounded-lg">
                     🚗 Driver en route to guest
                   </span>
+                )}
+
+                {/* Delivery tracker — show on pickup and return legs */}
+                {["pending_pickup", "out_for_delivery"].includes(o.status) && (
+                  <div className="w-full mt-2">
+                    <DeliveryTracker orderId={o.id} />
+                  </div>
                 )}
 
                 {/* Photo upload — available for any active order past pickup */}
