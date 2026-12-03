@@ -1,6 +1,6 @@
 // Uber Direct API — both legs: pickup (hotel→Washwell) and return (Washwell→hotel)
 const UBER_API_BASE = "https://api.uber.com/v1/customers";
-const CUSTOMER_ID   = process.env.UBER_CUSTOMER_ID || "068d4564-9f41-46c9-839a-ecf385f6fa17";
+const CUSTOMER_ID   = process.env.UBER_DIRECT_CUSTOMER_ID || process.env.UBER_CUSTOMER_ID || "068d4564-9f41-46c9-839a-ecf385f6fa17";
 
 const WASHWELL = {
   name: "Washwell Laundry Co.",
@@ -11,9 +11,9 @@ const WASHWELL = {
 let _tok = null, _exp = 0;
 export async function getUberToken() {
   if (_tok && Date.now() < _exp - 30000) return _tok;
-  const clientId = process.env.UBER_CLIENT_ID;
-  const clientSecret = process.env.UBER_CLIENT_SECRET;
-  if (!clientId || !clientSecret) throw new Error("UBER_CLIENT_ID / UBER_CLIENT_SECRET not set");
+  const clientId = process.env.UBER_DIRECT_CLIENT_ID || process.env.UBER_CLIENT_ID;
+  const clientSecret = process.env.UBER_DIRECT_CLIENT_SECRET || process.env.UBER_CLIENT_SECRET;
+  if (!clientId || !clientSecret) throw new Error("UBER_DIRECT_CLIENT_ID / UBER_DIRECT_CLIENT_SECRET not set");
   const r = await fetch("https://auth.uber.com/oauth/v2/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -29,7 +29,7 @@ export async function getUberToken() {
 // direction: "pickup" = hotel→Washwell, "return" = Washwell→hotel
 // scheduledAt: ISO string for scheduled pickups (Uber holds the driver until then)
 export async function dispatchUber(order, { direction = "return", scheduledAt = null } = {}) {
-  if (!process.env.UBER_CLIENT_ID) throw new Error("Uber not configured");
+  if (!process.env.UBER_DIRECT_CLIENT_ID && !process.env.UBER_CLIENT_ID) throw new Error("Uber not configured");
   const token = await getUberToken();
 
   // Parse hotel address — stored as JSONB object or plain string

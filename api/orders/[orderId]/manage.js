@@ -11,7 +11,7 @@ const WASHWELL = {
   street_address: ["222 The Esplanade", "Unit 7"],
   city: "Toronto", state: "ON", zip_code: "M5A 4M8", country: "CA",
 };
-const UBER_CID = process.env.UBER_CUSTOMER_ID || "068d4564-9f41-46c9-839a-ecf385f6fa17";
+const UBER_CID = process.env.UBER_DIRECT_CUSTOMER_ID || process.env.UBER_CUSTOMER_ID || "068d4564-9f41-46c9-839a-ecf385f6fa17";
 
 let _tok = null, _exp = 0;
 async function uberToken() {
@@ -20,8 +20,8 @@ async function uberToken() {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: process.env.UBER_CLIENT_ID,
-      client_secret: process.env.UBER_CLIENT_SECRET,
+      client_id: process.env.UBER_DIRECT_CLIENT_ID || process.env.UBER_CLIENT_ID,
+      client_secret: process.env.UBER_DIRECT_CLIENT_SECRET || process.env.UBER_CLIENT_SECRET,
       grant_type: "client_credentials",
       scope: "eats.deliveries",
     }).toString(),

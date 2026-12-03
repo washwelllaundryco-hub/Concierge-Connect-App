@@ -136,9 +136,10 @@ export default async function handler(req, res) {
     const pickupAddress = hotelAddress || (roomNumber && roomNumber.trim() ? roomNumber.trim() : null);
     const pickupName    = hotelName || (finalAccountType === "business" ? (companyName || "Business") : (firstName + " " + (lastName || "")).trim());
 
-    console.log("Uber dispatch check:", { finalAccountType, hotelAddress: !!hotelAddress, roomNumber, pickupAddress, dropoffOnly, uberClientIdSet: !!process.env.UBER_CLIENT_ID });
+    const uberConfigured = !!(process.env.UBER_DIRECT_CLIENT_ID || process.env.UBER_CLIENT_ID);
+    console.log("Uber dispatch check:", { finalAccountType, hotelAddress: !!hotelAddress, roomNumber, pickupAddress, dropoffOnly, uberConfigured });
 
-    if (pickupAddress && process.env.UBER_CLIENT_ID && !dropoffOnly) {
+    if (pickupAddress && uberConfigured && !dropoffOnly) {
       const uberOrder = {
         id: orderId,
         order_number: orderNumber,
