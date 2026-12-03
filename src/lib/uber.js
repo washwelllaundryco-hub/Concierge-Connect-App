@@ -63,10 +63,8 @@ export async function dispatchUber(order, { direction = "return", scheduledAt = 
   const body = {
     pickup,
     dropoff: { ...dropoff, requires_dropoff_photo: true },
-    manifest: {
-      description: "Laundry – " + order.order_number,
-      items: [{ name: "Laundry order", quantity: 1, size: "medium" }],
-    },
+    manifest: "Laundry – " + order.order_number,
+    manifest_items: [{ name: "Laundry order", quantity: 1, size: "medium" }],
     external_delivery_id: "ww-" + order.id + "-" + direction + "-" + Date.now(),
     external_store_id: String(order.id),
   };
