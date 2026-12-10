@@ -119,12 +119,18 @@ export default async function handler(req, res) {
           ORDER BY created_at DESC LIMIT 1
         `;
         pickupFee   = parseFloat(uberRow.rows[0]?.pickup_fee || 0);
-        deliveryFee = pickupFee > 0 ? pickupFee * 2 : 0;
+        // Flat delivery fee until Uber dispatch is restored. Set DELIVERY_FEE_FLAT=0 in Vercel to go back to Uber-based pricing.
+        const flat  = parseFloat(process.env.DELIVERY_FEE_FLAT ?? "15");
+        deliveryFee = flat > 0 ? flat : (pickupFee > 0 ? pickupFee * 2 : 0);
       }
 
       // ── Total ───────────────────────────────────────────────────────────────
-      const serviceFee = isHotel ? 0 : SERVICE_FEE;
-      const grandTotal = (laundryAmount + deliveryFee + serviceFee).toFixed(2);
+      // Service fee paused until Uber dispatch is restored. Set SERVICE_FEE_ENABLED=true in Vercel to bring it back.
+      const serviceFee = (isHotel || process.env.SERVICE_FEE_ENABLED !== "true") ? 0 : SERVICE_FEE;
+      // 13% Ontario HST on laundry + delivery only, not the service fee (residential & business only)
+      const HST_RATE  = parseFloat(process.env.TAX_RATE ?? "0.13");
+      const taxAmount = isHotel ? 0 : Math.round((laundryAmount + deliveryFee) * HST_RATE * 100) / 100;
+      const grandTotal = (laundryAmount + deliveryFee + serviceFee + taxAmount).toFixed(2);
 
       // ── Invoice-method businesses: skip Stripe ──────────────────────────────
       if (o.payment_method === "invoice") {
@@ -176,6 +182,15 @@ export default async function handler(req, res) {
             params.append("line_items[" + feeIdx + "][quantity]", "1");
           }
 
+          // Line item 4: HST
+          if (taxAmount > 0) {
+            const taxIdx = 1 + (deliveryFee > 0 ? 1 : 0) + (serviceFee > 0 ? 1 : 0);
+            params.append("line_items[" + taxIdx + "][price_data][currency]", "cad");
+            params.append("line_items[" + taxIdx + "][price_data][unit_amount]", String(Math.round(taxAmount * 100)));
+            params.append("line_items[" + taxIdx + "][price_data][product_data][name]", "HST (13%)");
+            params.append("line_items[" + taxIdx + "][quantity]", "1");
+          }
+
           const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
             method: "POST",
             headers: {
@@ -213,7 +228,7 @@ export default async function handler(req, res) {
         }).catch(e => console.error("payment SMS failed:", e.message));
       }
 
-      return res.json({ success: true, tier: tierName, laundry: laundryAmount.toFixed(2), delivery: deliveryFee.toFixed(2), serviceFee: serviceFee.toFixed(2), total: grandTotal, checkoutUrl });
+      return res.json({ success: true, tier: tierName, laundry: laundryAmount.toFixed(2), delivery: deliveryFee.toFixed(2), serviceFee: serviceFee.toFixed(2), tax: taxAmount.toFixed(2), total: grandTotal, checkoutUrl });
     }
 
     // === MARK READY → dispatch Uber return if payment already in ===
